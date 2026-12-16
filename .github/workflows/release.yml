@@ -26,7 +26,7 @@ jobs:
         arch: [aarch64, armv7hl, i486]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Free disk space for the SDK image
         run: |
@@ -57,7 +57,7 @@ jobs:
             /bin/bash /workspace/.github/scripts/build-rpm.sh
           ls -l RPMS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rpms-${{ matrix.arch }}
           path: RPMS/*.rpm
