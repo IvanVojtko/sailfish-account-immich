@@ -26,6 +26,7 @@ QString fileChecksum(const QString &filePath);
 
 // MIME type guess from the file name, e.g. "image/jpeg", "video/mp4".
 QString mimeTypeForFile(const QString &filePath);
+// True for files automatic upload takes: JPEG/HEIC photos and videos.
 bool isSupportedMediaFile(const QString &filePath, bool includeVideos);
 
 class AssetUpload : public QObject

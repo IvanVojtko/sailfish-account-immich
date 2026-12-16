@@ -7,6 +7,7 @@
 
 #include <ProfileEngineDefs.h>
 
+#include <QJsonDocument>
 #include <QNetworkReply>
 #include <QDateTime>
 
@@ -83,6 +84,12 @@ void ImmichSyncer::finishWithReplyError(QNetworkReply *reply, const QByteArray &
         minorCode = Buteo::SyncResults::AUTHENTICATION_FAILURE;
     } else if (status >= 400 && status < 500) {
         minorCode = Buteo::SyncResults::INTERNAL_ERROR;
+    }
+    if (status >= 500 || QJsonDocument::fromJson(body).isNull()) {
+        // Gateway errors come from a proxy, not Immich: say which one.
+        qCWarning(lcImmich) << "HTTP" << status << reply->url().path()
+                            << "server:" << reply->rawHeader("server")
+                            << "body:" << body.left(300);
     }
     finishWithError(QStringLiteral("%1: %2").arg(context, Immich::errorMessage(reply, body)), minorCode);
 }

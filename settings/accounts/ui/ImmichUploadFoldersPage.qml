@@ -40,7 +40,7 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.highlightColor
-                //% "Photos and videos directly in the selected folders are uploaded, not those in their subfolders. Hidden folders and app data, such as photos synced from Nextcloud, are never uploaded."
+                //% "JPEG and HEIC photos and videos directly in the selected folders are uploaded, not those in their subfolders. RAW files, hidden folders and app data, such as photos synced from Nextcloud, are never uploaded."
                 text: qsTrId("immich_accounts-la-upload_folders_info")
             }
 

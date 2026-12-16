@@ -51,12 +51,17 @@ folders you select in the account settings. By default those are
 Android storage and SD card are offered as well, and more can be added with a
 folder picker.
 
+- Only JPEG and HEIC/HEIF photos and videos are uploaded. RAW/DNG files,
+  screenshots in other formats and camera apps' working files stay on the phone.
+  Anything can still be sent through the Share menu.
 - Subfolders are not included; each folder is selected on its own.
 - Hidden folders and private app data, such as the Nextcloud app's local
   storage, are always excluded.
 - Before uploading, the plugin asks the server which files it already has
   (by checksum), so nothing is uploaded twice.
 - Optional settings: Wi-Fi only, and whether to include videos.
+- Temporary server or proxy errors (such as 502 Bad Gateway) are retried a few
+  times before the run stops; whatever is left is picked up by the next run.
 
 ### Share menu
 

@@ -20,30 +20,33 @@ namespace Immich {
 
 namespace {
 
-struct MediaSuffix { const char *suffix; const char *mime; bool video; };
+// "backup": picked up by automatic upload. Only camera-ready formats are:
+// RAW/DNG files and app working files (ProCam's .raw16 etc.) stay on the
+// phone, as do screenshots and other images. Every type here can still be
+// sent through the Share menu.
+struct MediaSuffix { const char *suffix; const char *mime; bool video; bool backup; };
 
 const MediaSuffix MediaSuffixes[] = {
-    { "jpg", "image/jpeg", false },
-    { "jpeg", "image/jpeg", false },
-    { "png", "image/png", false },
-    { "gif", "image/gif", false },
-    { "webp", "image/webp", false },
-    { "heic", "image/heic", false },
-    { "heif", "image/heif", false },
-    { "avif", "image/avif", false },
-    { "dng", "image/x-adobe-dng", false },
-    { "tif", "image/tiff", false },
-    { "tiff", "image/tiff", false },
-    { "bmp", "image/bmp", false },
-    { "mp4", "video/mp4", true },
-    { "m4v", "video/x-m4v", true },
-    { "mov", "video/quicktime", true },
-    { "3gp", "video/3gpp", true },
-    { "mkv", "video/x-matroska", true },
-    { "webm", "video/webm", true },
-    { "avi", "video/x-msvideo", true },
+    { "jpg", "image/jpeg", false, true },
+    { "jpeg", "image/jpeg", false, true },
+    { "heic", "image/heic", false, true },
+    { "heif", "image/heif", false, true },
+    { "png", "image/png", false, false },
+    { "gif", "image/gif", false, false },
+    { "webp", "image/webp", false, false },
+    { "avif", "image/avif", false, false },
+    { "dng", "image/x-adobe-dng", false, false },
+    { "tif", "image/tiff", false, false },
+    { "tiff", "image/tiff", false, false },
+    { "bmp", "image/bmp", false, false },
+    { "mp4", "video/mp4", true, true },
+    { "m4v", "video/x-m4v", true, true },
+    { "mov", "video/quicktime", true, true },
+    { "3gp", "video/3gpp", true, true },
+    { "mkv", "video/x-matroska", true, true },
+    { "webm", "video/webm", true, true },
+    { "avi", "video/x-msvideo", true, true },
 };
-
 const MediaSuffix *findSuffix(const QString &filePath)
 {
     const QString suffix = QFileInfo(filePath).suffix().toLower();
@@ -93,7 +96,7 @@ QString mimeTypeForFile(const QString &filePath)
 bool isSupportedMediaFile(const QString &filePath, bool includeVideos)
 {
     const MediaSuffix *entry = findSuffix(filePath);
-    return entry && (includeVideos || !entry->video);
+    return entry && entry->backup && (includeVideos || !entry->video);
 }
 
 // ---------------------------------------------------------------- AssetUpload

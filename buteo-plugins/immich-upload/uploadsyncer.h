@@ -13,6 +13,8 @@
 #include <QSqlDatabase>
 #include <QStringList>
 
+#include <functional>
+
 class QNetworkReply;
 namespace Immich { class AssetUpload; }
 
@@ -43,7 +45,7 @@ private:
 
 /*
     Uploads new photos/videos from the camera folders:
-      1. scan ~/Pictures/Camera and ~/Videos/Camera
+      1. scan the selected folders (default ~/Pictures/Camera, ~/Videos/Camera)
       2. skip files already recorded in the upload state database
       3. POST /assets/bulk-upload-check with SHA-1 checksums (server side dedup)
       4. POST /assets for accepted files, one at a time
@@ -74,7 +76,10 @@ private:
     bool onAllowedNetwork() const;
     void collectCandidates();
     void checkNextBatch();
+    void sendBulkCheck(const QList<Candidate> &batch);
     void handleBulkCheck(QNetworkReply *reply, const QList<Candidate> &batch);
+    bool retryLater(const QString &what, int status, const QByteArray &body,
+                    const std::function<void()> &retry);
     void uploadNext();
 
     UploadState m_state;
@@ -87,6 +92,7 @@ private:
     int m_uploaded = 0;
     int m_duplicates = 0;
     int m_failed = 0;
+    int m_retries = 0;                // consecutive transient failures
 };
 
 #endif // IMMICH_UPLOAD_SYNCER_H

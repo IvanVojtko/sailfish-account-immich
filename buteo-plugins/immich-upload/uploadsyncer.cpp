@@ -27,6 +27,7 @@
 #include <QSet>
 #include <QSqlQuery>
 #include <QStandardPaths>
+#include <QTimer>
 
 namespace {
 
@@ -35,6 +36,19 @@ const int BulkCheckBatchSize = 50;
 const qint64 SettleTimeMs = 30 * 1000;
 
 QAtomicInt stateConnectionCounter;
+
+// Gateway hiccups and dropped connections (e.g. a proxy reusing a connection
+// the server has just closed) are retried a few times before the sync gives
+// up until its next scheduled run.
+const int RetryDelaysMs[] = { 5000, 15000, 30000 };
+const int MaxRetries = sizeof(RetryDelaysMs) / sizeof(RetryDelaysMs[0]);
+
+bool isTransientStatus(int status)
+{
+    return status == 0         // no HTTP response: connection reset, timeout...
+            || status == 408 || status == 429
+            || status == 502 || status == 503 || status == 504;
+}
 
 }
 
@@ -227,8 +241,26 @@ bool UploadSyncer::onAllowedNetwork() const
     return false;
 }
 
+bool UploadSyncer::retryLater(const QString &what, int status, const QByteArray &body,
+                              const std::function<void()> &retry)
+{
+    if (!isTransientStatus(status) || m_retries >= MaxRetries) {
+        return false;
+    }
+    const int delay = RetryDelaysMs[m_retries++];
+    qCWarning(lcImmich) << what << "failed with HTTP" << status << body.left(200)
+                        << "- retry" << m_retries << "of" << MaxRetries << "in" << delay / 1000 << "s";
+    QTimer::singleShot(delay, this, [this, retry]() {
+        if (!m_aborted && !m_finished) {
+            retry();
+        }
+    });
+    return true;
+}
+
 void UploadSyncer::beginSync()
 {
+    m_retries = 0;
     m_uploaded = 0;
     m_duplicates = 0;
     m_failed = 0;
@@ -333,7 +365,6 @@ void UploadSyncer::checkNextBatch()
     }
 
     QList<Candidate> batch;
-    QJsonArray assets;
     while (!m_candidates.isEmpty() && batch.size() < BulkCheckBatchSize) {
         Candidate candidate = m_candidates.takeFirst();
         candidate.checksum = Immich::fileChecksum(candidate.path);
@@ -341,17 +372,25 @@ void UploadSyncer::checkNextBatch()
             qCWarning(lcImmich) << "Cannot read" << candidate.path;
             continue;
         }
-        QJsonObject asset;
-        asset.insert(QStringLiteral("id"), QString::number(batch.size()));
-        asset.insert(QStringLiteral("checksum"), candidate.checksum);
-        assets.append(asset);
         batch.append(candidate);
     }
     if (batch.isEmpty()) {
         checkNextBatch();
         return;
     }
+    sendBulkCheck(batch);
+}
 
+void UploadSyncer::sendBulkCheck(const QList<Candidate> &batch)
+{
+    // Results refer to assets by their index in the batch.
+    QJsonArray assets;
+    for (int i = 0; i < batch.size(); ++i) {
+        QJsonObject asset;
+        asset.insert(QStringLiteral("id"), QString::number(i));
+        asset.insert(QStringLiteral("checksum"), batch.at(i).checksum);
+        assets.append(asset);
+    }
     QJsonObject body;
     body.insert(QStringLiteral("assets"), assets);
     QNetworkReply *reply = postJson(QStringLiteral("/assets/bulk-upload-check"),
@@ -371,9 +410,14 @@ void UploadSyncer::handleBulkCheck(QNetworkReply *reply, const QList<Candidate> 
         return;
     }
     if (reply->error() != QNetworkReply::NoError) {
+        if (retryLater(QStringLiteral("Duplicate check"), Immich::httpStatus(reply), body,
+                       [this, batch]() { sendBulkCheck(batch); })) {
+            return;
+        }
         finishWithReplyError(reply, body, QStringLiteral("Duplicate check failed"));
         return;
     }
+    m_retries = 0;
 
     QHash<int, QJsonObject> results;
     const QJsonArray array = QJsonDocument::fromJson(body).object().value(QStringLiteral("results")).toArray();
@@ -429,6 +473,7 @@ void UploadSyncer::uploadNext()
     m_upload = new Immich::AssetUpload(&m_qnam, m_auth, this);
     connect(m_upload, &Immich::AssetUpload::finished, this,
             [this, candidate](const QString &assetId, bool duplicate) {
+        m_retries = 0;
         if (duplicate) {
             ++m_duplicates;
         } else {
@@ -445,6 +490,13 @@ void UploadSyncer::uploadNext()
             ++m_failed;
             qCWarning(lcImmich) << error;
             uploadNext();
+            return;
+        }
+        if (retryLater(QStringLiteral("Uploading %1").arg(candidate.path), status, error.toUtf8(),
+                       [this, candidate]() {
+                           m_toUpload.prepend(candidate);
+                           uploadNext();
+                       })) {
             return;
         }
         // Only a validation error from Immich itself (JSON body) means this

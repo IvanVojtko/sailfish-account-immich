@@ -2,7 +2,7 @@
 
 Name: sailfish-account-immich
 License: BSD-3-Clause
-Version: 0.3.1
+Version: 0.3.2
 Release: 1
 Source0: %{name}-%{version}.tar.bz2
 Summary: Account plugin for Immich
