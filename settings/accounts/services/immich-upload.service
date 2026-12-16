@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<service id="immich-upload">
+    <type>sync</type>
+    <name>Camera upload</name>
+    <icon>image://theme/icon-m-cloud-upload</icon>
+    <provider>immich</provider>
+
+    <template>
+        <setting name="sync_profile_templates" type="as">["immich.Upload"]</setting>
+        <group name="auth">
+            <setting name="method">password</setting>
+            <setting name="mechanism">password</setting>
+        </group>
+    </template>
+</service>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<profile name="immich-upload" type="client">
+    <field name="Sync Transport" />
+    <field name="Sync Direction" />
+    <field name="Sync Protocol" />
+    <field name="conflictpolicy" />
+</profile>

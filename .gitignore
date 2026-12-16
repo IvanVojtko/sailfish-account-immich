@@ -1,0 +1,10 @@
+.ref/
+*.o
+*.so*
+Makefile
+moc_*
+*.moc
+RPMS/
+.qmake.stash
+*.qm
+/build*/

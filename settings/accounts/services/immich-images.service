@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<service id="immich-images">
+    <type>sync</type>
+    <name>Photos and videos</name>
+    <icon>image://theme/icon-m-file-image</icon>
+    <provider>immich</provider>
+
+    <template>
+        <setting name="sync_profile_templates" type="as">["immich.Images"]</setting>
+        <group name="auth">
+            <setting name="method">password</setting>
+            <setting name="mechanism">password</setting>
+        </group>
+    </template>
+</service>

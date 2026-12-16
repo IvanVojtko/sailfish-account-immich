@@ -1,0 +1,2 @@
+module Immich.Accounts
+plugin immichaccountsplugin

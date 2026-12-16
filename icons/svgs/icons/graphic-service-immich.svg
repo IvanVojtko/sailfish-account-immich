@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 sailfish-account-immich contributors
+
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="135" height="135" viewBox="0 0 135 135">
+ <g id="graphic-service-immich">
+  <rect width="135" height="135" fill="#FFFFFF" opacity="0"/>
+  <path d="M0,0 C -0.30,-0.10 -0.42,-0.62 0,-0.88 C 0.42,-0.62 0.30,-0.10 0,0 Z" fill="#FA2921" fill-opacity="0.92" transform="translate(67.5 67.5) rotate(45) scale(57.5)"/>
+  <path d="M0,0 C -0.30,-0.10 -0.42,-0.62 0,-0.88 C 0.42,-0.62 0.30,-0.10 0,0 Z" fill="#FFB400" fill-opacity="0.92" transform="translate(67.5 67.5) rotate(135) scale(57.5)"/>
+  <path d="M0,0 C -0.30,-0.10 -0.42,-0.62 0,-0.88 C 0.42,-0.62 0.30,-0.10 0,0 Z" fill="#18C249" fill-opacity="0.92" transform="translate(67.5 67.5) rotate(225) scale(57.5)"/>
+  <path d="M0,0 C -0.30,-0.10 -0.42,-0.62 0,-0.88 C 0.42,-0.62 0.30,-0.10 0,0 Z" fill="#1E83F7" fill-opacity="0.92" transform="translate(67.5 67.5) rotate(315) scale(57.5)"/>
+ </g>
+</svg>

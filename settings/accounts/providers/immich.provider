@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE provider>
+<!--
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<provider version="1.0" id="immich">
+    <name>Immich</name>
+    <description>Self-hosted photo and video backup</description>
+    <icon>image://theme/graphic-service-immich</icon>
+
+    <tags>
+        <tag>user-group:account-immich</tag>
+    </tags>
+</provider>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+SPDX-License-Identifier: BSD-3-Clause
+-->
+<service id="immich-sharing">
+    <type>sharing</type>
+    <name>Sharing</name>
+    <icon>image://theme/icon-m-share</icon>
+    <provider>immich</provider>
+
+    <template>
+        <group name="auth">
+            <setting name="method">password</setting>
+            <setting name="mechanism">password</setting>
+        </group>
+    </template>
+</service>

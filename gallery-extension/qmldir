@@ -1,0 +1,7 @@
+module Immich.Gallery
+plugin immichgalleryplugin
+ImmichGalleryIcon 1.0 ImmichGalleryIcon.qml
+ImmichAccountsPage 1.0 ImmichAccountsPage.qml
+ImmichAlbumsPage 1.0 ImmichAlbumsPage.qml
+ImmichPhotoGridPage 1.0 ImmichPhotoGridPage.qml
+ImmichFullscreenPage 1.0 ImmichFullscreenPage.qml
