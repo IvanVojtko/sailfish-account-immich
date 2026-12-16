@@ -1,0 +1,71 @@
+name: Build RPMs
+
+# Builds the RPMs in the Sailfish OS platform SDK
+# (https://hub.docker.com/r/coderus/sailfishos-platform-sdk).
+# On a published release the RPMs are attached to the release, and the
+# package version is taken from the tag (v1.2.3 -> 1.2.3).
+# A manual run only keeps them as workflow artifacts.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SFOS_RELEASE: 5.1.0.11
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, armv7hl, i486]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space for the SDK image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Set version from release tag
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9][0-9A-Za-z.+~]*$ ]]; then
+            echo "::error::Tag '$TAG' is not a version (expected v1.2.3)"
+            exit 1
+          fi
+          sed -i "s/^Version:.*/Version: $version/" rpm/sailfish-account-immich.spec
+          grep '^Version:' rpm/sailfish-account-immich.spec
+
+      - name: Build
+        run: |
+          mkdir -p RPMS
+          chmod a+w RPMS
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -e SFOS_TARGET="SailfishOS-${SFOS_RELEASE}-${{ matrix.arch }}" \
+            "coderus/sailfishos-platform-sdk-${{ matrix.arch }}:${SFOS_RELEASE}" \
+            /bin/bash /workspace/.github/scripts/build-rpm.sh
+          ls -l RPMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpms-${{ matrix.arch }}
+          path: RPMS/*.rpm
+          if-no-files-found: error
+
+      - name: Attach RPMs to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" RPMS/*.rpm --clobber

@@ -75,17 +75,34 @@ optionally be added to an album.
 | `transferengine-plugins/` | Share menu plugin |
 | `rpm/` | Packaging |
 
+## Installing
+
+Download the RPMs for your phone's architecture (`aarch64` on most current
+devices) from the [Releases](../../releases) page and install them, for
+example:
+
+```sh
+devel-su pkcon install-local *.rpm
+```
+
+`sailfish-account-immich-features-all` pulls in every part. Then add the
+account in **Settings › Accounts**.
+
+Each published release is built by GitHub Actions
+(`.github/workflows/release.yml`) for aarch64, armv7hl and i486 against
+Sailfish OS 5.1, and the RPMs are attached to the release. The package version
+is taken from the release tag (`v1.2.3` → `1.2.3`).
+
 ## Building
 
-Build with the [Sailfish SDK](https://docs.sailfishos.org/Tools/Sailfish_SDK/):
+Build locally with the [Sailfish SDK](https://docs.sailfishos.org/Tools/Sailfish_SDK/):
 
 ```sh
 mkdir build-aarch64 && cd build-aarch64
 sfdk -c target=SailfishOS-5.1.0.11-aarch64 build ../
 ```
 
-Install the resulting RPMs on the phone. `sailfish-account-immich-features-all`
-pulls in every part.
+The RPMs end up in `build-aarch64/RPMS/`.
 
 ## License
 
