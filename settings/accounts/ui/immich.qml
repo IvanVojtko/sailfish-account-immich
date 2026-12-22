@@ -121,7 +121,8 @@ AccountCreationAgent {
                 "api_url": immichLogin.apiUrl,
                 "auth_type": immichLogin.authType,
                 "user_id": immichLogin.userId,
-                "ignore_ssl_errors": immichLogin.ignoreSslErrors
+                "ignore_ssl_errors": immichLogin.ignoreSslErrors,
+                "custom_headers": immichLogin.customHeaders
             }
         }
         return config

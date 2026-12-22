@@ -32,6 +32,26 @@ answers there, and offers the login methods the server supports:
 The session token (or API key) is stored by the system's signon service, like
 the credentials of other Sailfish accounts.
 
+### Custom headers
+
+If a reverse proxy in front of the server needs its own credentials, for
+example a Cloudflare Access service token (`CF-Access-Client-Id` and
+`CF-Access-Client-Secret`), add them under **Custom headers**. You can do this
+in the first step of the account wizard or later in the account settings. They
+are sent with every request to the Immich server: sign-in, Gallery sync,
+thumbnails, automatic upload and the Share menu.
+
+- During sign-in, a redirect to another host is not followed, so the headers
+  never leave the server.
+- If the proxy itself uses `Authorization` (HTTP basic auth), the session token
+  is sent as `x-immich-user-token` instead.
+- Headers the app sets itself (`Host`, `Content-Type`, `x-api-key`, ...)
+  cannot be overridden.
+- The headers are stored in the account's settings, not in the signon secret
+  store.
+- They are **not** sent by the SSO login page or by video playback, which use
+  the system browser engine and media player.
+
 ### Gallery
 
 The `immich.Images` Buteo sync profile downloads the list of assets and albums,

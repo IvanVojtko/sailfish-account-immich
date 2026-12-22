@@ -19,7 +19,8 @@ ui.files = \
     $$PWD/ui/ImmichSignInPage.qml \
     $$PWD/ui/ImmichOAuthPage.qml \
     $$PWD/ui/ImmichSettingsDisplay.qml \
-    $$PWD/ui/ImmichUploadFoldersPage.qml
+    $$PWD/ui/ImmichUploadFoldersPage.qml \
+    $$PWD/ui/ImmichCustomHeadersDialog.qml
 ui.path = /usr/share/accounts/ui/
 
 OTHER_FILES += $$provider.files $$services.files $$ui.files

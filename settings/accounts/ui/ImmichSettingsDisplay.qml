@@ -19,6 +19,7 @@ StandardAccountSettingsDisplay {
     property string _serverAddress
     property string _authType
     property bool _uploadEnabled
+    property string _customHeaders
 
     settingsModified: true
 
@@ -63,12 +64,22 @@ StandardAccountSettingsDisplay {
         _serverAddress = config["server_address"] || ""
         _authType = config["auth_type"] || "password"
         ignoreSslSwitch.checked = _boolConfig("immich-images", "ignore_ssl_errors", false)
+        _customHeaders = config["custom_headers"] || ""
         wifiOnlySwitch.checked = _boolConfig("immich-upload", "upload_wifi_only", true)
         videosSwitch.checked = _boolConfig("immich-upload", "upload_videos", true)
         existingSwitch.checked = _boolConfig("immich-upload", "upload_existing", false)
         var folders = account.configurationValues("immich-upload")["upload_folders"]
         folderModel.load(folders === undefined ? "" : String(folders))
         _settingsLoaded = true
+    }
+
+    function _headerSummary(headers) {
+        var count = headers.split("\n").filter(function(line) { return line.trim() !== "" }).length
+        return count === 0
+               ? qsTrId("immich_accounts-la-no_custom_headers")
+               : count === 1
+                 ? qsTrId("immich_accounts-la-one_custom_header")
+                 : qsTrId("immich_accounts-la-custom_header_count").arg(count)
     }
 
     function _serviceDescription(name) {
@@ -94,6 +105,9 @@ StandardAccountSettingsDisplay {
                 account.disableWithService(data.serviceName)
             }
             account.setConfigurationValue(data.serviceName, "ignore_ssl_errors", ignoreSslSwitch.checked)
+            if (_settingsLoaded) {
+                account.setConfigurationValue(data.serviceName, "custom_headers", _customHeaders)
+            }
 
             var profileId = data.serviceName === "immich-images" ? _imagesProfileId
                           : data.serviceName === "immich-upload" ? _uploadProfileId : ""
@@ -251,6 +265,17 @@ StandardAccountSettingsDisplay {
         id: ignoreSslSwitch
         //% "Ignore SSL errors"
         text: qsTrId("immich_accounts-la-ignore_ssl_errors")
+    }
+
+    ValueButton {
+        label: qsTrId("immich_accounts-la-custom_headers")
+        value: root._headerSummary(root._customHeaders)
+        description: qsTrId("immich_accounts-la-custom_headers_description")
+        onClicked: {
+            var dialog = pageStack.push(Qt.resolvedUrl("ImmichCustomHeadersDialog.qml"),
+                                        { "headers": root._customHeaders })
+            dialog.accepted.connect(function() { root._customHeaders = dialog.headers })
+        }
     }
 
     MinimumServiceEnabledNotification {

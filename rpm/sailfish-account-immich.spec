@@ -2,7 +2,7 @@
 
 Name: sailfish-account-immich
 License: BSD-3-Clause
-Version: 0.3.2
+Version: 0.4.0
 Release: 1
 Source0: %{name}-%{version}.tar.bz2
 Summary: Account plugin for Immich
@@ -123,6 +123,7 @@ systemctl-user try-restart msyncd.service || :
 %{_datadir}/accounts/ui/ImmichOAuthPage.qml
 %{_datadir}/accounts/ui/ImmichSettingsDisplay.qml
 %{_datadir}/accounts/ui/ImmichUploadFoldersPage.qml
+%{_datadir}/accounts/ui/ImmichCustomHeadersDialog.qml
 %{_datadir}/themes/sailfish-default/silica/*/icons/graphic-service-immich.png
 %{_datadir}/themes/sailfish-default/silica/*/icons/graphic-m-service-immich.png
 %{_datadir}/themes/sailfish-default/silica/*/icons/graphic-s-service-immich.png

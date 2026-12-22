@@ -22,12 +22,85 @@ const QString ApiUrlKey = QStringLiteral("api_url");
 const QString AuthTypeKey = QStringLiteral("auth_type");
 const QString UserIdKey = QStringLiteral("user_id");
 const QString IgnoreSslErrorsKey = QStringLiteral("ignore_ssl_errors");
+const QString CustomHeadersKey = QStringLiteral("custom_headers");
 
 const QString AccountUserKey = QStringLiteral("immich_user_key");
 const QString DeviceIdKey = QStringLiteral("immich_device_id");
 
 const QString DefaultOAuthRedirectUri = QStringLiteral("app.immich:///oauth-callback");
 const QByteArray UserAgent = QByteArrayLiteral("Immich-SailfishOS/1.0 (Linux; SailfishOS)");
+
+namespace {
+
+// RFC 7230 token characters.
+bool isTokenChar(QChar c)
+{
+    if (c.unicode() > 0x7e || c.unicode() <= 0x20) {
+        return false;
+    }
+    return c.isLetterOrNumber() || QStringLiteral("!#$%&'*+-.^_`|~").contains(c);
+}
+
+}
+
+HeaderProblem checkCustomHeader(const QString &name, const QString &value)
+{
+    if (name.isEmpty()) {
+        return HeaderNameInvalid;
+    }
+    for (const QChar c : name) {
+        if (!isTokenChar(c)) {
+            return HeaderNameInvalid;
+        }
+    }
+    for (const QChar c : value) {
+        if ((c.unicode() < 0x20 && c != QLatin1Char('\t')) || c.unicode() == 0x7f || c.unicode() > 0xff) {
+            return HeaderValueInvalid;
+        }
+    }
+    // Set by this client: overriding them would break the request or the
+    // sign-in. Authorization is allowed, see applyAuth().
+    static const QStringList reserved = {
+        QStringLiteral("host"), QStringLiteral("content-length"), QStringLiteral("content-type"),
+        QStringLiteral("transfer-encoding"), QStringLiteral("connection"),
+        QStringLiteral("x-api-key"), QStringLiteral("x-immich-user-token"),
+        QStringLiteral("x-immich-session-token"), QStringLiteral("x-immich-checksum")
+    };
+    return reserved.contains(name.toLower()) ? HeaderReserved : HeaderOk;
+}
+
+HeaderList parseCustomHeaders(const QString &text, QStringList *invalidLines)
+{
+    HeaderList headers;
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    for (const QString &rawLine : lines) {
+        const QString line = rawLine.trimmed();
+        if (line.isEmpty()) {
+            continue;
+        }
+        const int colon = line.indexOf(QLatin1Char(':'));
+        const QString name = colon > 0 ? line.left(colon).trimmed() : QString();
+        const QString value = colon > 0 ? line.mid(colon + 1).trimmed() : QString();
+        if (colon <= 0 || checkCustomHeader(name, value) != HeaderOk) {
+            if (invalidLines) {
+                invalidLines->append(line);
+            }
+            continue;
+        }
+        headers.append(qMakePair(name.toLatin1(), value.toLatin1()));
+    }
+    return headers;
+}
+
+bool hasHeader(const HeaderList &headers, const QByteArray &name)
+{
+    for (const auto &header : headers) {
+        if (qstricmp(header.first.constData(), name.constData()) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 QString authTypeToString(AuthType type, bool viaOAuth)
 {
@@ -48,6 +121,7 @@ Auth Auth::fromCredentials(const QString &secret, const QVariantMap &serviceSett
     auth.secret = secret;
     auth.type = authTypeFromString(serviceSettings.value(AuthTypeKey).toString());
     auth.ignoreSslErrors = serviceSettings.value(IgnoreSslErrorsKey).toBool();
+    auth.customHeaders = parseCustomHeaders(serviceSettings.value(CustomHeadersKey).toString());
 
     const QString apiUrl = serviceSettings.value(ApiUrlKey).toString();
     if (!apiUrl.isEmpty()) {
@@ -120,23 +194,35 @@ void applyAuth(QNetworkRequest *request, const Auth &auth)
     request->setAttribute(QNetworkRequest::FollowRedirectsAttribute, false);
     if (auth.type == ApiKey) {
         request->setRawHeader("x-api-key", auth.secret.toUtf8());
+    } else if (hasHeader(auth.customHeaders, "Authorization")) {
+        // The proxy takes Authorization; Immich also reads the token here.
+        request->setRawHeader("x-immich-user-token", auth.secret.toUtf8());
     } else {
         request->setRawHeader("Authorization", QByteArrayLiteral("Bearer ") + auth.secret.toUtf8());
     }
 }
 
-QNetworkRequest createUnauthenticatedRequest(const QUrl &apiUrl, const QString &path, const QUrlQuery &query)
+void applyCustomHeaders(QNetworkRequest *request, const HeaderList &headers)
+{
+    for (const auto &header : headers) {
+        request->setRawHeader(header.first, header.second);
+    }
+}
+
+QNetworkRequest createUnauthenticatedRequest(const QUrl &apiUrl, const QString &path, const QUrlQuery &query,
+                                             const HeaderList &customHeaders)
 {
     QNetworkRequest request(apiEndpoint(apiUrl, path, query));
     request.setRawHeader("User-Agent", UserAgent);
     request.setRawHeader("Accept", "application/json");
     request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+    applyCustomHeaders(&request, customHeaders);
     return request;
 }
 
 QNetworkRequest createRequest(const Auth &auth, const QString &path, const QUrlQuery &query)
 {
-    QNetworkRequest request = createUnauthenticatedRequest(auth.apiUrl, path, query);
+    QNetworkRequest request = createUnauthenticatedRequest(auth.apiUrl, path, query, auth.customHeaders);
     applyAuth(&request, auth);
     return request;
 }

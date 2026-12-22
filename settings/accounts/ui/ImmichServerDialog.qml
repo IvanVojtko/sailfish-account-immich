@@ -10,12 +10,26 @@ Dialog {
     property ImmichLogin login
     property alias serverAddress: addressField.text
     property alias ignoreSslErrors: sslSwitch.checked
+    property string customHeaders
 
     canAccept: login && login.normalizeServerAddress(addressField.text) !== ""
 
     onAccepted: {
         login.ignoreSslErrors = sslSwitch.checked
+        login.customHeaders = root.customHeaders
         login.discover(addressField.text)
+    }
+
+    function _headerSummary(headers) {
+        var count = headers.split("\n").filter(function(line) { return line.trim() !== "" }).length
+        return count === 0
+                 //% "None"
+               ? qsTrId("immich_accounts-la-no_custom_headers")
+               : count === 1
+                 //% "1 header"
+                 ? qsTrId("immich_accounts-la-one_custom_header")
+                   //% "%1 headers"
+                 : qsTrId("immich_accounts-la-custom_header_count").arg(count)
     }
 
     SilicaFlickable {
@@ -78,6 +92,19 @@ Dialog {
                 text: qsTrId("immich_accounts-la-ignore_ssl_errors")
                 //% "Only use this for a server with a self-signed certificate on a network you trust."
                 description: qsTrId("immich_accounts-la-ignore_ssl_errors_description")
+            }
+
+            ValueButton {
+                //% "Custom headers"
+                label: qsTrId("immich_accounts-la-custom_headers")
+                value: root._headerSummary(root.customHeaders)
+                //% "Only needed if a proxy in front of the server requires them"
+                description: qsTrId("immich_accounts-la-custom_headers_description")
+                onClicked: {
+                    var dialog = pageStack.push(Qt.resolvedUrl("ImmichCustomHeadersDialog.qml"),
+                                                { "headers": root.customHeaders })
+                    dialog.accepted.connect(function() { root.customHeaders = dialog.headers })
+                }
             }
         }
 

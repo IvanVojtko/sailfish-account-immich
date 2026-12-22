@@ -10,6 +10,8 @@
 #include <QUrl>
 #include <QNetworkAccessManager>
 
+#include "immichapi.h"
+
 class QNetworkReply;
 
 /*
@@ -30,6 +32,8 @@ class ImmichLogin : public QObject
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
     Q_PROPERTY(bool ignoreSslErrors READ ignoreSslErrors WRITE setIgnoreSslErrors NOTIFY ignoreSslErrorsChanged)
     Q_PROPERTY(QString oauthRedirectUri READ oauthRedirectUri WRITE setOauthRedirectUri NOTIFY oauthRedirectUriChanged)
+    // "Name: Value" lines sent with every request (stored as custom_headers).
+    Q_PROPERTY(QString customHeaders READ customHeaders WRITE setCustomHeaders NOTIFY customHeadersChanged)
 
     // discovery results
     Q_PROPERTY(bool serverReady READ serverReady NOTIFY serverChanged)
@@ -63,6 +67,8 @@ public:
     // app.immich:/// it is a real page the WebView navigates to.
     QString oauthRedirectUri() const;
     void setOauthRedirectUri(const QString &uri);
+    QString customHeaders() const { return m_customHeadersText; }
+    void setCustomHeaders(const QString &text);
 
     bool serverReady() const { return m_serverReady; }
     QString serverUrl() const { return m_serverUrl.toString(); }
@@ -99,11 +105,15 @@ public:
     // Normalised display form of a server address, or "" if invalid.
     Q_INVOKABLE QString normalizeServerAddress(const QString &address) const;
 
+    // Translated reason why a custom header cannot be used, or "".
+    Q_INVOKABLE QString customHeaderError(const QString &name, const QString &value) const;
+
 Q_SIGNALS:
     void busyChanged();
     void errorStringChanged();
     void ignoreSslErrorsChanged();
     void oauthRedirectUriChanged();
+    void customHeadersChanged();
     void serverChanged();
 
     void discovered();
@@ -118,9 +128,11 @@ private:
     QNetworkReply *get(const QUrl &url);
     QNetworkReply *postJson(const QString &path, const QByteArray &json);
     void setReply(QNetworkReply *reply);
+    QString replyError(QNetworkReply *reply, const QByteArray &body) const;
     void setError(const QString &error);
     void discoveryStep(DiscoveryStep step);
-    void handleDiscoveryReply(DiscoveryStep step, QNetworkReply *reply);
+    void discoveryRequest(DiscoveryStep step, const QUrl &url, int redirects);
+    void handleDiscoveryReply(DiscoveryStep step, QNetworkReply *reply, int redirects);
     void handleLoginReply(QNetworkReply *reply, const QString &authType);
     void handleApiKeyReply(QNetworkReply *reply, const QString &apiKey);
     void resetServer();
@@ -131,6 +143,8 @@ private:
     bool m_ignoreSslErrors = false;
     QString m_oauthRedirectUri;     // explicit override, normally empty
     QString m_activeRedirectUri;    // the one sent with the running authorization
+    QString m_customHeadersText;
+    Immich::HeaderList m_customHeaders;
 
     bool m_serverReady = false;
     bool m_wellKnownFound = false;

@@ -26,6 +26,7 @@ AccountCredentialsAgent {
         _started = true
         var config = account.configurationValues("immich-images")
         immichLogin.ignoreSslErrors = config["ignore_ssl_errors"] === true || config["ignore_ssl_errors"] === "true"
+        immichLogin.customHeaders = config["custom_headers"] || ""
         immichLogin.discover(config["server_address"] || "")
     }
 

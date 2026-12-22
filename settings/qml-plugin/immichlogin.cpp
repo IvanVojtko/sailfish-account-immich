@@ -3,7 +3,6 @@
  */
 
 #include "immichlogin.h"
-#include "immichapi.h"
 
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -29,6 +28,19 @@ QString canonicalRedirect(const QString &uri)
     }
     return uri.left(colon).toLower() + QLatin1Char(':') + uri.mid(rest);
 }
+
+// Where a 3xx reply points to, if Qt did not follow it (custom headers set).
+QUrl redirectTarget(QNetworkReply *reply)
+{
+    const int status = Immich::httpStatus(reply);
+    if (status < 300 || status >= 400) {
+        return QUrl();
+    }
+    const QUrl location = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+    return location.isEmpty() ? QUrl() : reply->url().resolved(location);
+}
+
+const int MaxRedirects = 5;
 
 QString stripQueryAndFragment(const QString &uri)
 {
@@ -93,6 +105,33 @@ void ImmichLogin::setOauthRedirectUri(const QString &uri)
     }
 }
 
+void ImmichLogin::setCustomHeaders(const QString &text)
+{
+    if (m_customHeadersText != text) {
+        m_customHeadersText = text;
+        m_customHeaders = Immich::parseCustomHeaders(text);
+        emit customHeadersChanged();
+    }
+}
+
+QString ImmichLogin::customHeaderError(const QString &name, const QString &value) const
+{
+    switch (Immich::checkCustomHeader(name.trimmed(), value.trimmed())) {
+    case Immich::HeaderOk:
+        return QString();
+    case Immich::HeaderNameInvalid:
+        //% "Enter a header name without spaces or special characters"
+        return qtTrId("immich_accounts-la-header_name_invalid");
+    case Immich::HeaderValueInvalid:
+        //% "The value can only contain Latin characters"
+        return qtTrId("immich_accounts-la-header_value_invalid");
+    case Immich::HeaderReserved:
+        //% "This header is set by the app and cannot be changed"
+        return qtTrId("immich_accounts-la-header_reserved");
+    }
+    return QString();
+}
+
 QString ImmichLogin::accountUserKey() const
 {
     if (m_apiUrl.isEmpty() || m_userId.isEmpty()) {
@@ -145,7 +184,11 @@ QNetworkReply *ImmichLogin::get(const QUrl &url)
     QNetworkRequest request(url);
     request.setRawHeader("User-Agent", Immich::UserAgent);
     request.setRawHeader("Accept", "application/json");
-    request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+    Immich::applyCustomHeaders(&request, m_customHeaders);
+    // Qt copies every header to a redirect target, whatever its host, and
+    // custom headers often hold proxy credentials: with them, redirects are
+    // followed by hand and only within the server (see handleDiscoveryReply).
+    request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, m_customHeaders.isEmpty());
     QNetworkReply *reply = m_qnam.get(request);
     Immich::prepareReply(reply, m_ignoreSslErrors);
     return reply;
@@ -153,11 +196,24 @@ QNetworkReply *ImmichLogin::get(const QUrl &url)
 
 QNetworkReply *ImmichLogin::postJson(const QString &path, const QByteArray &json)
 {
-    QNetworkRequest request = Immich::createUnauthenticatedRequest(m_apiUrl, path);
+    QNetworkRequest request = Immich::createUnauthenticatedRequest(m_apiUrl, path, QUrlQuery(), m_customHeaders);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("application/json"));
+    // See get(). Discovery already moved m_apiUrl to the redirected location.
+    request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, m_customHeaders.isEmpty());
     QNetworkReply *reply = m_qnam.post(request, json);
     Immich::prepareReply(reply, m_ignoreSslErrors);
     return reply;
+}
+
+QString ImmichLogin::replyError(QNetworkReply *reply, const QByteArray &body) const
+{
+    const QUrl target = reply && !m_customHeaders.isEmpty() ? redirectTarget(reply) : QUrl();
+    if (!target.isEmpty()) {
+        //: %1 is the address the server redirected to
+        //% "The server redirected to %1. With custom headers, only redirects within the same server are followed."
+        return qtTrId("immich_accounts-la-redirect_blocked").arg(target.toString(QUrl::RemoveQuery | QUrl::RemoveUserInfo));
+    }
+    return Immich::errorMessage(reply, body);
 }
 
 void ImmichLogin::resetServer()
@@ -218,14 +274,19 @@ void ImmichLogin::discoveryStep(DiscoveryStep step)
         break;
     }
 
+    discoveryRequest(step, url, 0);
+}
+
+void ImmichLogin::discoveryRequest(DiscoveryStep step, const QUrl &url, int redirects)
+{
     QNetworkReply *reply = get(url);
     setReply(reply);
-    connect(reply, &QNetworkReply::finished, this, [this, step, reply]() {
-        handleDiscoveryReply(step, reply);
+    connect(reply, &QNetworkReply::finished, this, [this, step, reply, redirects]() {
+        handleDiscoveryReply(step, reply, redirects);
     });
 }
 
-void ImmichLogin::handleDiscoveryReply(DiscoveryStep step, QNetworkReply *reply)
+void ImmichLogin::handleDiscoveryReply(DiscoveryStep step, QNetworkReply *reply, int redirects)
 {
     reply->deleteLater();
     if (m_reply != reply) {
@@ -233,8 +294,21 @@ void ImmichLogin::handleDiscoveryReply(DiscoveryStep step, QNetworkReply *reply)
     }
     setReply(nullptr);
 
+    // Only set when Qt did not follow the redirect (custom headers set).
+    const QUrl target = redirectTarget(reply);
+    if (!target.isEmpty()) {
+        const QUrl from = reply->url();
+        const bool sameServer = target.host().compare(from.host(), Qt::CaseInsensitive) == 0;
+        const bool downgrade = from.scheme() == QLatin1String("https") && target.scheme() != QLatin1String("https");
+        if (sameServer && !downgrade && redirects < MaxRedirects) {
+            discoveryRequest(step, target, redirects + 1);
+            return;
+        }
+        qWarning() << "Immich: not following redirect to" << target.host() << "with custom headers";
+    }
+
     const QByteArray body = reply->readAll();
-    const bool ok = reply->error() == QNetworkReply::NoError;
+    const bool ok = reply->error() == QNetworkReply::NoError && target.isEmpty();
     const QJsonObject obj = QJsonDocument::fromJson(body).object();
 
     switch (step) {
@@ -270,7 +344,7 @@ void ImmichLogin::handleDiscoveryReply(DiscoveryStep step, QNetworkReply *reply)
                 //% "No Immich server found at this address"
                 error = qtTrId("immich_accounts-la-not_immich_server");
             } else {
-                error = Immich::errorMessage(reply, body);
+                error = replyError(reply, body);
             }
             setError(error);
             emit discoveryFailed(error);
@@ -383,7 +457,7 @@ void ImmichLogin::startOAuth()
         const QByteArray data = reply->readAll();
         const QString url = QJsonDocument::fromJson(data).object().value(QStringLiteral("url")).toString();
         if (reply->error() != QNetworkReply::NoError || url.isEmpty()) {
-            QString error = Immich::errorMessage(reply, data);
+            QString error = replyError(reply, data);
             if (error.isEmpty()) {
                 //% "The server did not return a sign-in address. Is OAuth enabled on the server?"
                 error = qtTrId("immich_accounts-la-oauth_no_url");
@@ -474,7 +548,7 @@ void ImmichLogin::handleLoginReply(QNetworkReply *reply, const QString &authType
     const QJsonObject obj = QJsonDocument::fromJson(data).object();
     const QString token = obj.value(QStringLiteral("accessToken")).toString();
     if (reply->error() != QNetworkReply::NoError || token.isEmpty()) {
-        QString error = Immich::errorMessage(reply, data);
+        QString error = replyError(reply, data);
         if (error.isEmpty()) {
             //% "Sign in failed"
             error = qtTrId("immich_accounts-la-sign_in_failed");
@@ -504,6 +578,7 @@ void ImmichLogin::loginWithApiKey(const QString &apiKey)
     auth.type = Immich::ApiKey;
     auth.secret = apiKey.trimmed();
     auth.ignoreSslErrors = m_ignoreSslErrors;
+    auth.customHeaders = m_customHeaders;
 
     QNetworkReply *reply = m_qnam.get(Immich::createRequest(auth, QStringLiteral("/users/me")));
     Immich::prepareReply(reply, m_ignoreSslErrors);
@@ -526,7 +601,7 @@ void ImmichLogin::handleApiKeyReply(QNetworkReply *reply, const QString &apiKey)
     const QJsonObject obj = QJsonDocument::fromJson(data).object();
     const QString id = obj.value(QStringLiteral("id")).toString();
     if (reply->error() != QNetworkReply::NoError || id.isEmpty()) {
-        QString error = Immich::errorMessage(reply, data);
+        QString error = replyError(reply, data);
         if (error.isEmpty()) {
             //% "The API key was not accepted"
             error = qtTrId("immich_accounts-la-api_key_rejected");
